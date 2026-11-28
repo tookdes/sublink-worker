@@ -1,4 +1,4 @@
-FROM node:24.22.1-alpine AS builder
+FROM node:24.22.3-alpine AS builder
 WORKDIR /app
 
 COPY package*.json ./
@@ -9,7 +9,7 @@ COPY public ./public
 
 RUN npm run build:node
 
-FROM node:24.22.1-alpine AS runner
+FROM node:24.22.3-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
