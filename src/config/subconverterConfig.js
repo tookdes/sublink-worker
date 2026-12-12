@@ -6,10 +6,7 @@
 import { createTranslator } from '../i18n/index.js';
 import { generateRules } from './ruleGenerators.js';
 import { COUNTRY_DATA } from '../utils.js';
-import { DIRECT_DEFAULT_RULES } from './rules.js';
-
-// Rule names that should default to REJECT
-const REJECT_RULES = new Set(['Ad Block']);
+import { DIRECT_DEFAULT_RULES, REJECT_ACTION_RULES } from './rules.js';
 
 const SPEED_TEST_URL = 'http://www.gstatic.com/generate_204';
 
@@ -57,42 +54,25 @@ export function generateSubconverterConfig({ selectedRules = [], customRules = [
 		}
 	});
 
-	// First pass: domain-type rules (DOMAIN-SUFFIX, DOMAIN-KEYWORD, GEOSITE)
-	rules.forEach(rule => {
-		const groupName = t(`outboundNames.${rule.outbound}`);
+	const emitRuleset = (field, directive, predicate = () => true) => {
+		rules.forEach(rule => {
+			if (!Array.isArray(rule[field])) return;
+			const groupName = t(`outboundNames.${rule.outbound}`);
+			rule[field].forEach(value => {
+				if (value && predicate(value)) lines.push(`ruleset=${groupName},[]${directive},${value}`);
+			});
+		});
+	};
 
-		if (rule.domain_suffix) {
-			rule.domain_suffix.forEach(suffix => {
-				if (suffix) lines.push(`ruleset=${groupName},[]DOMAIN-SUFFIX,${suffix}`);
-			});
-		}
-		if (rule.domain_keyword) {
-			rule.domain_keyword.forEach(keyword => {
-				if (keyword) lines.push(`ruleset=${groupName},[]DOMAIN-KEYWORD,${keyword}`);
-			});
-		}
-		if (rule.site_rules) {
-			rule.site_rules.forEach(site => {
-				if (site) lines.push(`ruleset=${groupName},[]GEOSITE,${site}`);
-			});
-		}
-	});
-
-	// Second pass: IP-type rules (GEOIP, IP-CIDR)
-	rules.forEach(rule => {
-		const groupName = t(`outboundNames.${rule.outbound}`);
-
-		if (rule.ip_rules) {
-			rule.ip_rules.forEach(ip => {
-				if (ip) lines.push(`ruleset=${groupName},[]GEOIP,${ip}`);
-			});
-		}
-		if (rule.ip_cidr) {
-			rule.ip_cidr.forEach(cidr => {
-				if (cidr) lines.push(`ruleset=${groupName},[]IP-CIDR,${cidr}`);
-			});
-		}
-	});
+	// Legacy subconverter ruleset directives lack DOMAIN-WILDCARD, so wildcards are skipped here.
+	emitRuleset('ip_rules', 'GEOIP', ip => ip === 'private');
+	emitRuleset('domain', 'DOMAIN');
+	emitRuleset('domain_suffix', 'DOMAIN-SUFFIX');
+	emitRuleset('domain_keyword', 'DOMAIN-KEYWORD');
+	emitRuleset('site_rules', 'GEOSITE');
+	emitRuleset('ip_rules', 'GEOIP', ip => ip !== 'private');
+	emitRuleset('ip_cidr', 'IP-CIDR');
+	emitRuleset('ip_asn', 'IP-ASN');
 
 	// FINAL rule
 	const fallBackName = t('outboundNames.Fall Back');
@@ -151,8 +131,8 @@ export function generateSubconverterConfig({ selectedRules = [], customRules = [
 	// Country groups (url-test per country with regex matching)
 	countryGroupLines.forEach(line => lines.push(line));
 
-	// Rule outbound groups
-	const processedGroups = new Set([nodeSelectName]);
+	// Exclude built-in DIRECT/REJECT targets referenced by default pinned overrides.
+	const processedGroups = new Set([nodeSelectName, 'DIRECT', 'REJECT']);
 	if (includeAutoSelect) processedGroups.add(autoSelectName);
 	if (groupByCountry) {
 		processedGroups.add(manualSwitchName);
@@ -164,7 +144,7 @@ export function generateSubconverterConfig({ selectedRules = [], customRules = [
 		if (processedGroups.has(groupName)) return;
 		processedGroups.add(groupName);
 
-		if (REJECT_RULES.has(rule.outbound)) {
+		if (REJECT_ACTION_RULES.has(rule.outbound)) {
 			lines.push(`custom_proxy_group=${groupName}\`select\`[]REJECT\`[]DIRECT`);
 		} else if (DIRECT_DEFAULT_RULES.has(rule.outbound)) {
 			lines.push(`custom_proxy_group=${groupName}\`select\`[]DIRECT\`[]${nodeSelectName}`);

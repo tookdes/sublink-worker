@@ -16,6 +16,8 @@ export {
 // Rules
 export {
 	CUSTOM_RULES,
+	DEFAULT_RULE_PRESET,
+	DEFAULT_RULE_OVERRIDES,
 	UNIFIED_RULES,
 	PREDEFINED_RULE_SETS,
 	DIRECT_DEFAULT_RULES,
@@ -28,6 +30,8 @@ export {
 
 // Rule Generators
 export {
+	resolveRuleSelection,
+	wildcardToRegex,
 	getOutbounds,
 	generateRules,
 	generateRuleSets,

@@ -1,56 +1,45 @@
+function emitField(rules, field, formatter, results) {
+    rules.forEach(rule => {
+        const values = rule[field];
+        if (!Array.isArray(values) || values.length === 0) return;
+        values.forEach(value => {
+            if (!value) return;
+            const line = formatter(value, rule);
+            if (line) results.push(line);
+        });
+    });
+}
+
 export function emitClashRules(rules = [], translator) {
     if (!translator) {
         throw new Error('emitClashRules requires a translator function');
     }
     const results = [];
+    const targetOf = (rule) => translator('outboundNames.' + rule.outbound);
 
-    rules
-        .filter(rule => Array.isArray(rule.src_ip_cidr) && rule.src_ip_cidr.length > 0)
-        .forEach(rule => {
-            rule.src_ip_cidr.forEach(cidr => {
-                if (!cidr) return;
-                results.push(`SRC-IP-CIDR,${cidr},${translator('outboundNames.' + rule.outbound)}`);
-            });
-        });
-    rules
-        .filter(rule => Array.isArray(rule.domain_suffix) && rule.domain_suffix.length > 0)
-        .forEach(rule => {
-            rule.domain_suffix.forEach(suffix => {
-                results.push(`DOMAIN-SUFFIX,${suffix},${translator('outboundNames.' + rule.outbound)}`);
-            });
-        });
+    emitField(rules, 'src_ip_cidr', (cidr, r) => `SRC-IP-CIDR,${cidr},${targetOf(r)}`, results);
 
-    rules
-        .filter(rule => Array.isArray(rule.domain_keyword) && rule.domain_keyword.length > 0)
-        .forEach(rule => {
-            rule.domain_keyword.forEach(keyword => {
-                results.push(`DOMAIN-KEYWORD,${keyword},${translator('outboundNames.' + rule.outbound)}`);
-            });
-        });
+    // Short-circuit private IPs first; no-resolve ensures domain traffic skips DNS here.
+    emitField(
+        rules,
+        'ip_rules',
+        (ip, r) => (ip === 'private' ? `RULE-SET,private-ip,${targetOf(r)},no-resolve` : null),
+        results
+    );
 
-    rules
-        .filter(rule => Array.isArray(rule.site_rules) && rule.site_rules[0])
-        .forEach(rule => {
-            rule.site_rules.forEach(site => {
-                results.push(`RULE-SET,${site},${translator('outboundNames.' + rule.outbound)}`);
-            });
-        });
-
-    rules
-        .filter(rule => Array.isArray(rule.ip_rules) && rule.ip_rules[0])
-        .forEach(rule => {
-            rule.ip_rules.forEach(ip => {
-                results.push(`RULE-SET,${ip}-ip,${translator('outboundNames.' + rule.outbound)},no-resolve`);
-            });
-        });
-
-    rules
-        .filter(rule => Array.isArray(rule.ip_cidr) && rule.ip_cidr.length > 0)
-        .forEach(rule => {
-            rule.ip_cidr.forEach(cidr => {
-                results.push(`IP-CIDR,${cidr},${translator('outboundNames.' + rule.outbound)},no-resolve`);
-            });
-        });
+    emitField(rules, 'domain', (domain, r) => `DOMAIN,${domain},${targetOf(r)}`, results);
+    emitField(rules, 'domain_suffix', (suffix, r) => `DOMAIN-SUFFIX,${suffix},${targetOf(r)}`, results);
+    emitField(rules, 'domain_wildcard', (wildcard, r) => `DOMAIN-WILDCARD,${wildcard},${targetOf(r)}`, results);
+    emitField(rules, 'domain_keyword', (keyword, r) => `DOMAIN-KEYWORD,${keyword},${targetOf(r)}`, results);
+    emitField(rules, 'site_rules', (site, r) => `RULE-SET,${site},${targetOf(r)}`, results);
+    emitField(
+        rules,
+        'ip_rules',
+        (ip, r) => (ip !== 'private' ? `RULE-SET,${ip}-ip,${targetOf(r)},no-resolve` : null),
+        results
+    );
+    emitField(rules, 'ip_cidr', (cidr, r) => `IP-CIDR,${cidr},${targetOf(r)},no-resolve`, results);
+    emitField(rules, 'ip_asn', (asn, r) => `IP-ASN,${asn},${targetOf(r)},no-resolve`, results);
 
     return results;
 }

@@ -1,6 +1,6 @@
 import { BaseConfigBuilder } from './BaseConfigBuilder.js';
 import { groupProxiesByCountry } from '../utils.js';
-import { SURGE_CONFIG, SURGE_SITE_RULE_SET_BASEURL, SURGE_IP_RULE_SET_BASEURL, generateRules, getOutbounds, PREDEFINED_RULE_SETS, DIRECT_DEFAULT_RULES } from '../config/index.js';
+import { SURGE_CONFIG, SURGE_SITE_RULE_SET_BASEURL, SURGE_IP_RULE_SET_BASEURL, generateRules, getOutbounds, PREDEFINED_RULE_SETS, DIRECT_DEFAULT_RULES, REJECT_ACTION_RULES } from '../config/index.js';
 import { addProxyWithDedup } from './helpers/proxyHelpers.js';
 import { buildSelectorMembers, buildNodeSelectMembers, buildCustomRuleMembers, uniqueNames } from './helpers/groupBuilder.js';
 
@@ -285,9 +285,10 @@ export class SurgeConfigBuilder extends BaseConfigBuilder {
                 if (this.hasProxyGroup(name)) {
                     return;
                 }
-                // For rules that should default to DIRECT, move DIRECT to the front
                 if (DIRECT_DEFAULT_RULES.has(outbound)) {
                     options = ['DIRECT', ...options.filter(p => p !== 'DIRECT')];
+                } else if (REJECT_ACTION_RULES.has(outbound)) {
+                    options = ['REJECT', ...options.filter(p => p !== 'REJECT')];
                 }
                 this.config['proxy-groups'].push(
                     this.createProxyGroup(name, 'select', options)
@@ -442,35 +443,28 @@ export class SurgeConfigBuilder extends BaseConfigBuilder {
             });
         });
 
-        rules.filter(rule => !!rule.domain_suffix).map(rule => {
-            rule.domain_suffix.forEach(suffix => {
-                finalConfig.push(`DOMAIN-SUFFIX,${suffix},${this.t('outboundNames.' + rule.outbound)}`);
+        const emitList = (field, format) => {
+            rules.forEach(rule => {
+                if (!Array.isArray(rule[field]) || rule[field].length === 0) return;
+                const target = this.t('outboundNames.' + rule.outbound);
+                rule[field].forEach(value => {
+                    if (!value) return;
+                    const line = format(value, target);
+                    if (line) finalConfig.push(line);
+                });
             });
-        });
+        };
 
-        rules.filter(rule => !!rule.domain_keyword).map(rule => {
-            rule.domain_keyword.forEach(keyword => {
-                finalConfig.push(`DOMAIN-KEYWORD,${keyword},${this.t('outboundNames.' + rule.outbound)}`);
-            });
-        });
-
-        rules.filter(rule => rule.site_rules[0] !== '').map(rule => {
-            rule.site_rules.forEach(site => {
-                finalConfig.push(`RULE-SET,${SURGE_SITE_RULE_SET_BASEURL}${site}.conf,${this.t('outboundNames.' + rule.outbound)}`);
-            });
-        });
-
-        rules.filter(rule => rule.ip_rules[0] !== '').map(rule => {
-            rule.ip_rules.forEach(ip => {
-                finalConfig.push(`RULE-SET,${SURGE_IP_RULE_SET_BASEURL}${ip}.txt,${this.t('outboundNames.' + rule.outbound)},no-resolve`);
-            });
-        });
-
-        rules.filter(rule => !!rule.ip_cidr).map(rule => {
-            rule.ip_cidr.forEach(cidr => {
-                finalConfig.push(`IP-CIDR,${cidr},${this.t('outboundNames.' + rule.outbound)},no-resolve`);
-            });
-        });
+        // Short-circuit private IPs first without triggering DNS for domain traffic.
+        emitList('ip_rules', (ip, target) => ip === 'private' ? `RULE-SET,${SURGE_IP_RULE_SET_BASEURL}private.txt,${target},no-resolve` : null);
+        emitList('domain', (domain, target) => `DOMAIN,${domain},${target}`);
+        emitList('domain_suffix', (suffix, target) => `DOMAIN-SUFFIX,${suffix},${target}`);
+        emitList('domain_wildcard', (wildcard, target) => `DOMAIN-WILDCARD,${wildcard},${target}`);
+        emitList('domain_keyword', (keyword, target) => `DOMAIN-KEYWORD,${keyword},${target}`);
+        emitList('site_rules', (site, target) => `RULE-SET,${SURGE_SITE_RULE_SET_BASEURL}${site}.conf,${target}`);
+        emitList('ip_rules', (ip, target) => ip !== 'private' ? `RULE-SET,${SURGE_IP_RULE_SET_BASEURL}${ip}.txt,${target},no-resolve` : null);
+        emitList('ip_cidr', (cidr, target) => `IP-CIDR,${cidr},${target},no-resolve`);
+        emitList('ip_asn', (asn, target) => `IP-ASN,${asn},${target},no-resolve`);
 
         finalConfig.push('FINAL,' + this.t('outboundNames.Fall Back'));
 

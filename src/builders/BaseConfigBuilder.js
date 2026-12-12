@@ -1,7 +1,7 @@
 import { ProxyParser } from '../parsers/index.js';
 import { createStableProviderName, deepCopy, tryDecodeSubscriptionLines, decodeBase64 } from '../utils.js';
 import { createTranslator } from '../i18n/index.js';
-import { generateRules, getOutbounds, PREDEFINED_RULE_SETS } from '../config/index.js';
+import { DEFAULT_RULE_PRESET, generateRules, getOutbounds, PREDEFINED_RULE_SETS } from '../config/index.js';
 
 export class BaseConfigBuilder {
     constructor(inputString, baseConfig, lang, userAgent, groupByCountry = false, includeAutoSelect = true) {
@@ -331,7 +331,7 @@ export class BaseConfigBuilder {
         } else if (this.selectedRules && Object.keys(this.selectedRules).length > 0) {
             outbounds = getOutbounds(this.selectedRules);
         } else {
-            outbounds = getOutbounds(PREDEFINED_RULE_SETS.minimal);
+            outbounds = getOutbounds(PREDEFINED_RULE_SETS[DEFAULT_RULE_PRESET]);
         }
         return outbounds;
     }

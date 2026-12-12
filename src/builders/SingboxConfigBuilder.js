@@ -1,5 +1,5 @@
 
-import { SING_BOX_CONFIG, generateRuleSets, generateRules, getOutbounds, PREDEFINED_RULE_SETS, DIRECT_DEFAULT_RULES, REJECT_ACTION_RULES } from '../config/index.js';
+import { SING_BOX_CONFIG, generateRuleSets, generateRules, getOutbounds, PREDEFINED_RULE_SETS, DIRECT_DEFAULT_RULES, REJECT_ACTION_RULES, wildcardToRegex } from '../config/index.js';
 import { BaseConfigBuilder } from './BaseConfigBuilder.js';
 import { deepCopy, groupProxiesByCountry } from '../utils.js';
 import { addProxyWithDedup } from './helpers/proxyHelpers.js';
@@ -633,39 +633,67 @@ export class SingboxConfigBuilder extends BaseConfigBuilder {
             }, rule));
         });
 
-        rules.filter(rule => hasMatchValues(rule.domain_suffix) || hasMatchValues(rule.domain_keyword)).map(rule => {
-            const entry = {
-                ...this.buildRouteTarget(rule)
-            };
-
-            if (hasMatchValues(rule.domain_suffix)) entry.domain_suffix = rule.domain_suffix;
-            if (hasMatchValues(rule.domain_keyword)) entry.domain_keyword = rule.domain_keyword;
-
-            this.config.route.rules.push(attachProtocolIfNeeded(entry, rule));
-        });
-
-        rules.filter(rule => !!rule.site_rules[0]).map(rule => {
+        rules.filter(rule => Array.isArray(rule.ip_rules) && rule.ip_rules.includes('private')).forEach(rule => {
             this.config.route.rules.push(attachProtocolIfNeeded({
-                rule_set: [
-                    ...(rule.site_rules.length > 0 && rule.site_rules[0] !== '' ? rule.site_rules : []),
-                ],
+                rule_set: ['private-ip'],
                 ...this.buildRouteTarget(rule)
             }, rule));
         });
 
-        rules.filter(rule => !!rule.ip_rules[0]).map(rule => {
+        // Emit each domain matcher field as its own route rule because sing-box ANDs multiple
+        // fields within a single rule object, keeping exact -> suffix -> wildcard -> keyword order.
+        rules.filter(rule => hasMatchValues(rule.domain)).forEach(rule => {
             this.config.route.rules.push(attachProtocolIfNeeded({
-                rule_set: [
-                    ...(rule.ip_rules
-                        .map(ip => ip.trim())
-                        .filter(ip => ip !== '')
-                        .map(ip => `${ip}-ip`))
-                ],
+                domain: rule.domain,
                 ...this.buildRouteTarget(rule)
             }, rule));
         });
 
-        rules.filter(rule => hasMatchValues(rule.ip_cidr)).map(rule => {
+        rules.filter(rule => hasMatchValues(rule.domain_suffix)).forEach(rule => {
+            this.config.route.rules.push(attachProtocolIfNeeded({
+                domain_suffix: rule.domain_suffix,
+                ...this.buildRouteTarget(rule)
+            }, rule));
+        });
+
+        rules.filter(rule => hasMatchValues(rule.domain_wildcard)).forEach(rule => {
+            const patterns = Array.isArray(rule.domain_wildcard) ? rule.domain_wildcard : [rule.domain_wildcard];
+            this.config.route.rules.push(attachProtocolIfNeeded({
+                domain_regex: patterns.map(wildcardToRegex),
+                ...this.buildRouteTarget(rule)
+            }, rule));
+        });
+
+        rules.filter(rule => hasMatchValues(rule.domain_keyword)).forEach(rule => {
+            this.config.route.rules.push(attachProtocolIfNeeded({
+                domain_keyword: rule.domain_keyword,
+                ...this.buildRouteTarget(rule)
+            }, rule));
+        });
+
+        rules.filter(rule => Array.isArray(rule.site_rules) && rule.site_rules.some(Boolean)).forEach(rule => {
+            this.config.route.rules.push(attachProtocolIfNeeded({
+                rule_set: rule.site_rules.filter(Boolean),
+                ...this.buildRouteTarget(rule)
+            }, rule));
+        });
+
+        rules.forEach(rule => {
+            if (!Array.isArray(rule.ip_rules)) return;
+            const ipTags = rule.ip_rules
+                .map(ip => ip.trim())
+                .filter(ip => ip !== '' && ip !== 'private')
+                .map(ip => `${ip}-ip`);
+            if (ipTags.length > 0) {
+                this.config.route.rules.push(attachProtocolIfNeeded({
+                    rule_set: ipTags,
+                    ...this.buildRouteTarget(rule)
+                }, rule));
+            }
+        });
+
+        // Raw ip_asn is omitted because sing-box rejects unknown route fields without an ASN rule-set.
+        rules.filter(rule => hasMatchValues(rule.ip_cidr)).forEach(rule => {
             this.config.route.rules.push(attachProtocolIfNeeded({
                 ip_cidr: rule.ip_cidr,
                 ...this.buildRouteTarget(rule)

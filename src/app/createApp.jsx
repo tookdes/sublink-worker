@@ -16,7 +16,7 @@ import { ShortLinkService } from '../services/shortLinkService.js';
 import { ConfigStorageService } from '../services/configStorageService.js';
 import { ServiceError, MissingDependencyError } from '../services/errors.js';
 import { normalizeRuntime } from '../runtime/runtimeConfig.js';
-import { PREDEFINED_RULE_SETS, SING_BOX_CONFIG, SING_BOX_CONFIG_V1_11, generateSubconverterConfig } from '../config/index.js';
+import { DEFAULT_RULE_PRESET, PREDEFINED_RULE_SETS, SING_BOX_CONFIG, SING_BOX_CONFIG_V1_11, generateSubconverterConfig } from '../config/index.js';
 import { fetchSubscriptionText } from '../parsers/subscription/httpSubscriptionFetcher.js';
 
 const DEFAULT_USER_AGENT = 'curl/7.74.0';
@@ -226,7 +226,7 @@ export function createApp(bindings = {}) {
             let selectedRules;
 
             if (!rawSelectedRules) {
-                selectedRules = PREDEFINED_RULE_SETS.balanced;
+                selectedRules = PREDEFINED_RULE_SETS[DEFAULT_RULE_PRESET];
             } else if (PREDEFINED_RULE_SETS[rawSelectedRules]) {
                 selectedRules = PREDEFINED_RULE_SETS[rawSelectedRules];
             } else {
