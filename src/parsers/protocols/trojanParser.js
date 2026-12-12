@@ -9,6 +9,15 @@ export function parseTrojan(url) {
     // Trojan requires TLS by protocol design
     if (!params.security) params.security = 'tls';
     const tls = createTlsConfig(params);
+    if (tls.enabled) {
+        const fingerprint = params.fp || params.fingerprint;
+        if (fingerprint) {
+            tls.utls = {
+                enabled: true,
+                fingerprint
+            };
+        }
+    }
     const transport = createTransportConfig(params);
     return {
         type: 'trojan',

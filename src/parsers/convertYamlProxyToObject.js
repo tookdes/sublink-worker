@@ -125,6 +125,17 @@ export function convertYamlProxyToObject(p) {
                     const h2 = p['h2-opts'] || {};
                     return { type: 'h2', path: h2.path, host: h2.host };
                 }
+                if (net === 'xhttp') {
+                    const x = p['xhttp-opts'] || {};
+                    const host = x.host ?? x.headers?.host;
+                    return {
+                        type: 'xhttp',
+                        path: x.path,
+                        ...(host ? { host } : {}),
+                        ...(x.headers ? { headers: x.headers } : {}),
+                        ...(x.mode ? { mode: x.mode } : {})
+                    };
+                }
                 return undefined;
             })();
             return {

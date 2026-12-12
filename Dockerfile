@@ -1,4 +1,6 @@
-FROM node:24.22.3-alpine AS builder
+# The build output is a single platform-independent JS bundle, so build it on
+# the runner's native platform instead of under QEMU emulation.
+FROM --platform=$BUILDPLATFORM node:24.22.3-alpine AS builder
 WORKDIR /app
 
 COPY package*.json ./
