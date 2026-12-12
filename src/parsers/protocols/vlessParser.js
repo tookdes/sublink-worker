@@ -15,7 +15,7 @@ export function parseVless(url) {
             };
         }
     }
-    const transport = params.type && params.type !== 'tcp' ? createTransportConfig(params) : undefined;
+    const transport = createTransportConfig(params);
 
     // `udp` is a Clash-only flag; ClashConfigBuilder reads it, SingboxConfigBuilder strips it.
     const udp = params.udp !== undefined ? parseBool(params.udp) : undefined;

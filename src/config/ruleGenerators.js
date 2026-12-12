@@ -74,7 +74,9 @@ export function wildcardToRegex(pattern) {
 	return `^${escaped.replace(/\*/g, '.*').replace(/\?/g, '.')}$`;
 }
 
-function collectRuleSetIds(selectedNames, includeOverrides, customRules) {
+const SINGBOX_REQUIRED_DNS_RULE_SETS = ['geolocation-cn', 'cn', 'geolocation-!cn'];
+
+function collectRuleSetIds(selectedNames, includeOverrides, customRules, requiredSiteRuleSets = []) {
 	const selectedSet = new Set(selectedNames);
 	const siteRuleSets = new Set();
 	const ipRuleSets = new Set();
@@ -96,9 +98,8 @@ function collectRuleSetIds(selectedNames, includeOverrides, customRules) {
 		}
 	});
 
-	if (!selectedSet.has('Non-China')) {
-		siteRuleSets.add('geolocation-!cn');
-	}
+	// Preserve first-seen order: selected routing sets first, engine-required sets before custom sets.
+	requiredSiteRuleSets.forEach(site => siteRuleSets.add(site));
 
 	if (Array.isArray(customRules)) {
 		customRules.forEach(rule => addFromRule(rule, true));
@@ -178,7 +179,13 @@ export function generateRules(selectedRules = [], customRules = []) {
 
 export function generateRuleSets(selectedRules = [], customRules = []) {
 	const { names, includeOverrides } = resolveRuleSelection(selectedRules);
-	const { siteRuleSets, ipRuleSets } = collectRuleSetIds(names, includeOverrides, customRules);
+	// DNS rules require these sets even when their routing rules are not selected.
+	const { siteRuleSets, ipRuleSets } = collectRuleSetIds(
+		names,
+		includeOverrides,
+		customRules,
+		SINGBOX_REQUIRED_DNS_RULE_SETS
+	);
 
 	const site_rule_sets = siteRuleSets.map(rule => ({
 		tag: rule,
@@ -202,7 +209,13 @@ export function generateClashRuleSets(selectedRules = [], customRules = [], useM
 	const { names, includeOverrides } = resolveRuleSelection(selectedRules);
 	const format = useMrs ? 'mrs' : 'yaml';
 	const ext = useMrs ? '.mrs' : '.yaml';
-	const { siteRuleSets, ipRuleSets } = collectRuleSetIds(names, includeOverrides, customRules);
+	const requiredSiteRuleSets = names.includes('Non-China') ? [] : ['geolocation-!cn'];
+	const { siteRuleSets, ipRuleSets } = collectRuleSetIds(
+		names,
+		includeOverrides,
+		customRules,
+		requiredSiteRuleSets
+	);
 
 	const site_rule_providers = {};
 	const ip_rule_providers = {};

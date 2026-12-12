@@ -308,10 +308,12 @@ export function createTlsConfig(params) {
 			tls.pinSHA256 = normalizePinSHA256(params.pinSHA256);
 		}
 		if (params.security === 'reality') {
+			const supportX25519Mlkem768 = parseBool(params['support-x25519mlkem768']);
 			tls.reality = {
 				enabled: true,
 				public_key: params.pbk,
 				short_id: params.sid,
+				...(supportX25519Mlkem768 !== undefined ? { support_x25519mlkem768: supportX25519Mlkem768 } : {}),
 			};
 		}
 	}
@@ -320,9 +322,10 @@ export function createTlsConfig(params) {
 
 export function normalizePinSHA256(value) {
 	if (!value) return undefined;
-	const clean = String(value).replace(/[:\\s]/g, '');
+	const clean = String(value).replace(/[:\s]/g, '');
 	if (/^[0-9a-fA-F]{64}$/.test(clean)) return clean.toLowerCase();
 	try {
+		if (!/^[A-Za-z0-9_+/-]{43}=?$/.test(clean)) return undefined;
 		const binary = base64ToBinary(clean.replace(/-/g, '+').replace(/_/g, '/'));
 		if (binary.length !== 32) return undefined;
 		let hex = '';
@@ -339,8 +342,11 @@ function normalizeTransportPath(path) {
 	return value.startsWith('/') ? value : '/' + value;
 }
 
+const PLAIN_TCP_TYPES = new Set([undefined, '', 'tcp', 'raw']);
+
 export function createTransportConfig(params) {
 	const type = params.type;
+	if (PLAIN_TCP_TYPES.has(type)) return undefined;
 	const path = normalizeTransportPath(params.path);
 	if (type === 'xhttp' || type === 'splithttp') {
 		return {
@@ -358,6 +364,13 @@ export function createTransportConfig(params) {
 			service_name: params.serviceName ?? params.service_name ?? undefined,
 		})
 	};
+}
+
+// Share links spell the flag several ways and send it as a string, so "0" must
+// stay false instead of disabling certificate verification.
+const INSECURE_PARAM_KEYS = ['insecure', 'allowInsecure', 'allow_insecure', 'skip-cert-verify'];
+export function parseInsecureParam(params = {}) {
+	return INSECURE_PARAM_KEYS.some(key => parseBool(params[key]) === true);
 }
 
 // Parse boolean value from various formats
